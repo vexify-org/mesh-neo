@@ -1,24 +1,45 @@
 {
-  "name": "workspace",
+  "name": "mesh-neo",
   "version": "1.0.0",
-  "description": "",
+  "description": "基于 jsql-neo 的网格化数据框架：嵌入引擎 + 插件体系，内置数据同步（CDC 表镜像 / 全量快照+增量 / 多节点副本 / WAL 刷盘）",
   "main": "index.js",
+  "files": [
+    "index.js",
+    "mod/",
+    "PLUGINS.md",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node mod/sync.demo.js"
+  },
+  "keywords": [
+    "database",
+    "embedded",
+    "sql",
+    "jsql",
+    "mesh",
+    "sync",
+    "replication",
+    "cdc",
+    "wal",
+    "plugin"
+  ],
+  "author": "Vexify <vexify-org@github>",
+  "license": "Apache-2.0",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=16"
+  },
+  "dependencies": {
+    "jsql-neo": "^5.3.1"
   },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/vexify-org/mesh-neo.git"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "type": "commonjs",
   "bugs": {
     "url": "https://github.com/vexify-org/mesh-neo/issues"
   },
-  "homepage": "https://github.com/vexify-org/mesh-neo#readme",
-  "dependencies": {
-    "jsql-neo": "^5.3.1"
-  }
+  "homepage": "https://github.com/vexify-org/mesh-neo#readme"
 }
