@@ -1,6 +1,6 @@
 {
   "name": "mesh-neo",
-  "version": "1.1.0",
+  "version": "2.0.0",
   "description": "基于 jsql-neo 的网格化数据框架：嵌入引擎 + 插件体系，内置数据同步（CDC 表镜像 / 全量快照+增量 / 多节点副本 / WAL 刷盘）",
   "main": "index.js",
   "files": [
@@ -32,7 +32,7 @@
     "node": ">=16"
   },
   "dependencies": {
-    "jsql-neo": "^5.3.1"
+    "jsql-neo": "^6.10.4"
   },
   "repository": {
     "type": "git",

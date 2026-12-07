@@ -160,7 +160,19 @@ function createSyncEngine(db, ctx, cfg) {
 
   // ---------------- 应用：把 op 写到某个目标副本（幂等，按主键） ---------------
 
-  async function applyTo(target) {
+  // 每个目标同时只允许一个 drain 循环：数据操作异步化后，事件触发的微任务
+  // 与显式 syncNow() 会并发进入，若不加互斥会重复取 queue[0] 而跳过 op。
+  const draining = new Map();   // target.name -> Promise
+
+  function applyTo(target) {
+    const running = draining.get(target.name);
+    if (running) return running;          // 复用进行中的 drain，保证顺序与不丢 op
+    const p = drainTarget(target).finally(() => { draining.delete(target.name); });
+    draining.set(target.name, p);
+    return p;
+  }
+
+  async function drainTarget(target) {
     const tbl = target.table;
     const tdb = target.db || db;
     const queue = engine.outbox.get(target.name) || [];
@@ -169,7 +181,7 @@ function createSyncEngine(db, ctx, cfg) {
     // 未建目标表则以源表 schema 建表（全量快照的一部分）
     if (!tdb.hasTable(tbl)) {
       const schema = ctx.getTableSchema(cfg.srcTable);
-      tdb.createTable(tbl, schema);
+      await tdb.createTable(tbl, schema);
     }
 
     let applied = 0;
@@ -194,28 +206,28 @@ function createSyncEngine(db, ctx, cfg) {
     const mode = target.conflict || cfg.conflict;   // 该副本的冲突策略
     if (op.op === 'insert') {
       for (const e of op.entries) {
-        const exists = tdb.findById(tbl, e.key);
+        const exists = await tdb.findById(tbl, e.key);
         if (exists) {
-          if (mode === 'source-wins') tdb.updateById(tbl, e.key, e.data);
+          if (mode === 'source-wins') await tdb.updateById(tbl, e.key, e.data);
           else bumpConflict(target);
           continue;
         }
-        tdb.insert(tbl, [e.data]);
+        await tdb.insert(tbl, [e.data]);
       }
       return;
     }
     if (op.op === 'update') {
-      const srcRow = db.findById(cfg.srcTable, op.key); // 源当前完整行
-      const exists = tdb.findById(tbl, op.key);
+      const srcRow = await db.findById(cfg.srcTable, op.key); // 源当前完整行
+      const exists = await tdb.findById(tbl, op.key);
       if (!exists) {
-        if (mode === 'source-wins' && srcRow) tdb.insert(tbl, [srcRow]);
+        if (mode === 'source-wins' && srcRow) await tdb.insert(tbl, [srcRow]);
         else { bumpConflict(target); return; }
       }
-      tdb.updateById(tbl, op.key, op.data);
+      await tdb.updateById(tbl, op.key, op.data);
       return;
     }
     if (op.op === 'delete') {
-      if (tdb.findById(tbl, op.key)) tdb.removeById(tbl, op.key);
+      if (await tdb.findById(tbl, op.key)) await tdb.removeById(tbl, op.key);
       return;
     }
   }
@@ -256,14 +268,14 @@ function createSyncEngine(db, ctx, cfg) {
 
   engine.snapshot = async function snapshot() {
     if (this.snapshotted) return 0;
-    const rows = db.find(cfg.srcTable, {});
+    const rows = await db.find(cfg.srcTable, {});
     let copied = 0;
     for (const target of cfg.targets) {
       const tdb = target.db || db;
       const tbl = target.table;
       if (!tdb.hasTable(tbl)) {
         const schema = ctx.getTableSchema(cfg.srcTable);
-        tdb.createTable(tbl, schema);
+        await tdb.createTable(tbl, schema);
       }
       const insertOp = { seq: ++this.seq, ts: now(), op: 'insert', target: target.name,
         entries: rows.map((r) => ({ key: r[cfg.key], data: r })) };

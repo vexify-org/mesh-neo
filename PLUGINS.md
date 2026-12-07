@@ -102,23 +102,29 @@ db.use({
 
 ## 统一引擎 API
 
-四引擎共享同一套方法，插件里可直接调用：
+四引擎共享同一套方法，插件里可直接调用。
+
+> **注意：jsql-neo 6.x 起数据操作全部异步化** —— `find` / `findById` / `findByIds` / `count` / `insert` / `updateById` / `removeById` / `flush` 均返回 Promise，必须 `await`。只有 `hasTable` / `getTableSchema` / `getTables` 等元数据方法保持同步。
+>
+> 典型坑：`if (db.findById(t, id))` 在 6.x 下永远为真（Promise 恒 truthy），必须写成 `if (await db.findById(t, id))`。
 
 ```js
 await db.start();
 await db.createTable('users', { name: { type: 'string' }, age: { type: 'integer' } });
 const ids = await db.insert('users', [{ name: 'Alice', age: 30 }]);
 await db.flush();
-const row = db.findById('users', ids[0]);
-const rows = db.findByIds('users', ids);
+const row = await db.findById('users', ids[0]);
+const rows = await db.findByIds('users', ids);
 const list = await db.find('users', { age: { $gte: 18 } }, { limit: 10 });
 const n = await db.count('users');
-db.updateById('users', ids[0], { age: 31 });
-db.updateByIds('users', [[ids[0], { age: 32 }]]);
-db.removeById('users', ids[0]);
-db.removeByIds('users', ids);
+await db.updateById('users', ids[0], { age: 31 });
+await db.updateByIds('users', [[ids[0], { age: 32 }]]);
+await db.removeById('users', ids[0]);
+await db.removeByIds('users', ids);
 await db.stop();
 ```
+
+由于操作变为异步，多个触发路径（如事件钩子的微任务与显式 `syncNow()`）可能并发进入同一副本，插件内部需自行为「同一目标的写入队列」加互斥，否则会重复消费队列导致丢 op（`mod/sync.js` 的 `draining` 表即此用途）。
 
 ## 模块系统（CLI + 代码）
 
